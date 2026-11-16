@@ -1,7 +1,8 @@
 ---
 title: 'Two ClickHouse Crashes Behind Five Pod Restarts'
 published: 2026-11-16
-description: 'Two replicas restarted for different reasons. One crash matched a known HTTP cleanup bug. The other remained an open planner investigation.'
+updated: 2026-11-16
+description: 'One crash matched an HTTP cleanup bug. Host logs placed the planner crash inside a jump instruction, but its cause remained unproven.'
 image: ''
 tags: [ClickHouse, Kubernetes, Debugging, Replication, C++]
 category: 'Coding'
@@ -16,9 +17,9 @@ A pod is a group of containers that Kubernetes runs together. A shard stores one
 
 The investigation found five container restarts across those two pods. One process crashed in the query planner. The other crashed when an HTTP timeout escaped from C++ cleanup code. Three more restarts followed during recovery.
 
-The HTTP crash matched a known upstream bug with a fix on the `25.8` branch. The planner crash remained unresolved. Each crash needed its own explanation.
+The HTTP crash matched a known upstream bug with a fix on the `25.8` branch. A later host inspection narrowed the planner crash to an abnormal instruction address. Its cause remained unresolved.
 
-This investigation took place on November 16, 2026. The cluster ran a fork of ClickHouse `25.8.11.66`. Replica labels and table names below are anonymous. Error names, measured counts, and function names remain unchanged.
+This investigation took place on November 16, 2026. The cluster ran a fork of ClickHouse `25.8.11.66`. Replica labels and table names below are anonymous. Error names, measured counts, and function names remain unchanged. The planner follow-up below includes host evidence obtained later that day.
 
 ## Count the restarts before reading the last exit
 
@@ -78,7 +79,64 @@ The [Kafka worker source](https://github.com/ClickHouse/ClickHouse/blob/v25.8.11
 
 That evidence located the crash in the planner during Kafka ingestion. It did not identify the expression that triggered it. The fatal record contained no query ID for the worker. A query ID identifies one query execution.
 
-The investigation did not establish an exact match to a community report for this crash. Several reports named planner functions, but a shared function name did not prove a shared defect. A core dump, a saved image of process memory, or a reproducible query was still needed.
+The investigation did not establish an exact match to a community report for this crash. Several reports named planner functions, but a shared function name did not prove a shared defect. The host kernel supplied a more precise clue during the follow-up.
+
+## The kernel exposed a different instruction address
+
+A register holds a working value inside the processor. RIP holds the instruction address. The kernel recorded RIP as `0x173ec4fe`. The ClickHouse stack recorded `0x173ec4ff`, one byte later.
+
+The [signal-frame code](https://github.com/ClickHouse/ClickHouse/blob/v25.8.11.66-lts/src/Common/StackTrace.cpp#L354-L381) explicitly accounts for a one-byte adjustment in libunwind. That library reconstructs the call stack. The adjustment explained the difference between the reported addresses. It did not explain the fault itself.
+
+I compared the kernel record with the exact deployed executable. A disassembly translates machine bytes into readable instructions. The relevant instructions were:
+
+```text
+Address       Bytes                 Instruction
+0x173ec4e6    74 17                 je  0x173ec4ff
+0x173ec4f9    0f 84 a8 01 00 00     je  0x173ec6a7
+0x173ec4ff    4c 8b 6d 08           mov r13, [rbp+8]
+```
+
+These addresses apply only to this incident's executable. Different builds can place the same function elsewhere. The `je` instruction conditionally jumps to another address. The `mov` instruction shown here reads memory.
+
+The kernel's RIP pointed to the final `00` byte of the six-byte jump at `0x173ec4f9`. It was inside that instruction. It was one byte before the normal instruction at `0x173ec4ff`.
+
+On x86, instructions have different lengths. Decoding from the wrong byte can produce a different operation. Starting at the fault address produced this instruction:
+
+```text
+0x173ec4fe    00 4c 8b 6d    add byte ptr [rbx+4*rcx+0x6d], cl
+```
+
+This operation writes one byte to memory. It matched the invalid-write report and kernel error code `6`. In this record, that error code means a write to an unmapped address. Reading the stack address without its signal-frame adjustment instead pointed to a memory read.
+
+All 64 bytes that the kernel captured around RIP matched the deployed executable. A sampled page from `/proc/1/exe` also matched the file. ClickHouse's executable integrity test passed after the fatal signal.
+
+The inspected function contained no direct branch to `0x173ec4fe`. Two direct branches targeted the valid address `0x173ec4ff`. The evidence supported an abnormal instruction address within the planner.
+
+It did not show how execution reached that byte. It did not identify a specific software, compiler, or processor fault. A one-byte difference from a valid target did not prove a hardware bit flip.
+
+## The host discarded the core dump
+
+A core dump saves process memory after a crash. It can preserve registers and the call stack. The host sent dumps to Apport, its crash-report service.
+
+Apport's log recorded that the process crashed in a container without Apport support. The host implementation expected `/run/apport.socket` inside the container. It returned without collecting the dump when that socket was absent.
+
+The inspected crash directories contained no ClickHouse core. The available report belonged to a later abort of the host journal service. That report did not contain the planner's saved registers.
+
+The kernel still retained RIP, the stack pointer, the invalid address, the access error code, and nearby code bytes. Those records supported the instruction-address finding. They did not preserve the other registers or planner objects needed to trace its cause.
+
+The memory controller counters recorded zero corrected errors and zero uncorrected errors. The inspected kernel records and hardware event log contained no processor or memory fault for this incident. These results did not exclude an unreported transient hardware fault.
+
+The missing dump changed the next investigation task. Before relying on core capture, test it with the actual container image in an isolated environment. If full dumps are impractical, test a diagnostic build that logs registers when a fatal signal occurs.
+
+## A local test did not reproduce the crash
+
+I ran two representative view definitions with synthetic JSON in an isolated local test. The test completed 400 insert batches. I enabled the analyzer and expression compilation.
+
+The test used official ClickHouse `25.8.11.66` on ARM. Its source tables used the Memory engine, and its views used Null destinations. Production used an x86 fork, Kafka ingestion, and MergeTree writes.
+
+The passing test did not reproduce production scheduling or concurrent writes. It also did not establish that either tested view was the failing view. The worker's missing query ID still prevented that attribution.
+
+The planner crash therefore remained open. A useful record from another crash needs saved registers, the active Kafka view identity, the exact executable, and matching debug symbols. Debug symbols connect machine addresses to source code.
 
 ## The second crash happened during HTTP cleanup
 
@@ -142,7 +200,7 @@ In this version, the [Poco server pool](https://github.com/ClickHouse/ClickHouse
 
 The separate `max_thread_pool_size` value was `10000`. That value controlled a different pool. Raising it alone did not change the Poco pool's limit.
 
-This explained the thread errors in the final recovery attempt. It did not explain every earlier recovery stall. Failed health probes and later `SIGTERM` records supported restarts triggered by those probes. Node logs were unavailable, so the exact sender of each signal remained unconfirmed.
+This explained the thread errors in the final recovery attempt. It did not explain every earlier recovery stall. Failed health probes and later `SIGTERM` records supported restarts triggered by those probes. Initial node access failed. Later host reads recovered the planner fault record, but the exact sender of each stop signal remained unconfirmed.
 
 Memory evidence pointed elsewhere. Both pods recorded zero OOM events during the window. OOM means that the system ran out of memory.
 
@@ -169,9 +227,9 @@ At the final inspection, all twelve data pods answered. All 492 replicated-table
 The evidence supported three engineering tasks. Each task addressed a different failure path. Each task also needed its own evidence before a rollout:
 
 1. Apply the upstream HTTP timeout fix in a tested build of the fork.
-2. Obtain a core dump or a reproducible query for the Kafka planner crash.
+2. Test register or core capture in isolation, then preserve the active view identity with any recurring planner crash.
 3. Limit simultaneous client reconnects and review health probes during recovery.
 
-The HTTP patch provided a concrete starting point. The planner crash still required its own evidence. Connection limits also needed review because the final recovery attempt exhausted a separate server pool.
+The HTTP patch provided a concrete starting point. The planner crash required a capture that explains the abnormal instruction address. Connection limits also needed review because the final recovery attempt exhausted a separate server pool.
 
-For another incident, count historical restarts before trusting the latest container record. Read the first fatal event before interpreting the final exit code. Match the source to the running binary before assigning an upstream fix.
+For another incident, count historical restarts before trusting the latest container record. Read the first fatal event before interpreting the final exit code. Match the source to the running binary before assigning an upstream fix. Compare the kernel instruction address with the stack trace, and test that the container can retain a useful crash capture.
