@@ -1,6 +1,7 @@
 ---
 title: 'When Linux Counted Writes That Had Already Finished'
 published: 2026-11-30
+updated: 2026-12-09
 description: 'One HDFS worker reported 24.6 GiB in writeback. A sample of 131,072 memory pages told a different story and pointed to an Ubuntu kernel bug.'
 tags: [Linux, HDFS, Spark, Debugging, Storage]
 category: 'Coding'
@@ -50,10 +51,16 @@ The retry eventually finished the counting stage. Writing the output to HDFS was
 
 ## What a reboot can fix
 
-A reboot clears the in-memory counter. If the worker boots the same kernel, the counting error can return under load. The durable repair for this bug is a kernel that includes the fix. Ubuntu lists the correction in its `4.15.0-144.148` changelog. [Ubuntu kernel changelog](https://lists.ubuntu.com/archives/bionic-changes/2021-May/033846.html)
+A reboot clears the in-memory counter. If the worker boots the same kernel, the counting error can return under load. The durable repair for this bug is a kernel that includes the fix. Ubuntu lists the fix in the changelog for kernel `4.15.0-144.148` for Ubuntu 18.04 (Bionic). [Ubuntu kernel changelog](https://lists.ubuntu.com/archives/bionic-changes/2021-May/033846.html)
 
 The slow worker also had a separate HDFS problem. A NameNode tracks where HDFS stores copies of each block. The active NameNode saw the worker. The standby lost contact with it. By the end of the investigation, the active NameNode also reported 19 missing blocks across the cluster. The cause of those missing blocks remained open.
 
 We left the worker online with its original kernel. The repair plan called for letting its jobs finish and making sure that healthy block copies existed elsewhere before the reboot.
 
 After a patched reboot, two tests answer different questions. Writing a new file to HDFS and reading it back tests the storage path. A fresh block report from the worker tells each NameNode which blocks it holds. A successful repair still needed evidence from both tests.
+
+## December 9 follow-up
+
+On December 9, two HDFS workers reported 24 GiB and 22 GiB in writeback. The second worker ran Ubuntu 16.04.7. Its two HDFS drives together reported only about 9 MiB in writeback. During the slowdown, each worker wrote about 1 MiB per second to disk.
+
+Both workers rebooted into the same kernel, `4.15.0-142-generic`. The first worker then reported about 5 MiB in writeback, and the second reported about 7 MiB. Neither worker reported any blocked tasks, and HDFS writes resumed on both. Those readings fit the counting error. Because both workers still ran the affected kernel, the error can return.
