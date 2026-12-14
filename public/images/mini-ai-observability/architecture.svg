@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 678" width="1120" height="678" role="img" aria-labelledby="title desc">
+  <title id="title">Mini AI Observability on one Mac</title>
+  <desc id="desc">The Go service reads Codex and DeepSeek Harness logs. It uses Keychain, a local SQLite index and ClickHouse. The dashboard queries the service through its local API. ClickHouse can archive records in Iceberg. Langfuse receives optional inspection copies and uses a separate database in the same ClickHouse server.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse">
+      <path fill="#8ca9cb" d="M0 0 8 4 0 8 2 4Z"/>
+    </marker>
+    <marker id="optional" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse">
+      <path fill="#b59aff" d="M0 0 8 4 0 8 2 4Z"/>
+    </marker>
+    <style>
+      text {font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;fill:#eff4fe;font-size:21px;font-weight:600}
+      .body {font-size:17px;font-weight:400;fill:#bdcbe1}
+      .small {font-size:16px;font-weight:500;fill:#b7cae6}
+      .label {font-size:15px;font-weight:650;letter-spacing:2px;fill:#8cbaff}
+      .panel {fill:#192234;stroke:#36445c;stroke-width:1.5}
+      .line {fill:none;stroke:#8ca9cb;stroke-width:2.2;marker-end:url(#arrow)}
+      .both {marker-start:url(#arrow)}
+      .option {fill:none;stroke:#b59aff;stroke-width:2.2;stroke-dasharray:7 6;marker-end:url(#optional)}
+      .purple {fill:#c6adff}
+      .mint {fill:#72e9d0}
+    </style>
+  </defs>
+  <rect width="1120" height="678" rx="22" fill="#0d111b"/>
+  <rect x="18" y="18" width="1084" height="312" rx="16" fill="#111b2b" stroke="#2b3951"/>
+  <rect x="18" y="369" width="1084" height="291" rx="16" fill="#111b2b" stroke="#2b3951"/>
+  <text class="label" x="45" y="56">ON YOUR MAC</text>
+  <text class="label" x="45" y="408">LOCAL DOCKER SERVICES</text>
+  <path class="option" d="M884 51h50"/>
+  <text class="small purple" x="948" y="56">Optional path</text>
+
+  <g text-anchor="middle">
+    <rect class="panel" x="44" y="84" width="286" height="94" rx="12"/>
+    <text x="187" y="121">Session files</text>
+    <text class="body" x="187" y="151">Codex · DeepSeek Harness</text>
+    <rect class="panel" x="44" y="210" width="286" height="94" rx="12"/>
+    <text x="187" y="247">macOS Keychain</text>
+    <text class="body" x="187" y="277">Encryption key</text>
+
+    <rect x="401" y="84" width="318" height="220" rx="14" fill="#102c30" stroke="#4bc9b4" stroke-width="2"/>
+    <text class="mint" x="560" y="126" style="font-size:25px">Go service</text>
+    <path stroke="#2c5d61" d="M427 148h266"/>
+    <text class="body" x="560" y="184">Collector and pricing</text>
+    <text class="body" x="560" y="223">Local API and replay</text>
+    <text class="body" x="560" y="262">Sync and retention</text>
+
+    <rect class="panel" x="790" y="84" width="286" height="94" rx="12"/>
+    <text x="933" y="121">Browser dashboard</text>
+    <text class="body" x="933" y="151">127.0.0.1:17432</text>
+    <rect class="panel" x="790" y="210" width="286" height="94" rx="12"/>
+    <text x="933" y="247">SQLite</text>
+    <text class="body" x="933" y="277">Encrypted index and jobs</text>
+    <path class="line" d="M330 131h68"/>
+    <path class="line" d="M330 257h68"/>
+    <path class="line both" d="M722 131h65"/>
+    <path class="line both" d="M722 257h65"/>
+
+    <path class="line both" d="M460 307v43H352v87"/>
+    <path class="option" d="M660 304v46h108v87"/>
+    <text class="small" x="460" y="389">Encrypted records</text>
+    <text class="small purple" x="661" y="389">Inspection copies</text>
+
+    <rect class="panel" x="44" y="440" width="404" height="100" rx="12"/>
+    <text x="246" y="480">ClickHouse</text>
+    <text class="body" x="246" y="511">One server · Two databases</text>
+    <rect x="672" y="440" width="404" height="100" rx="12" fill="#251f3e" stroke="#a487f7" stroke-width="1.6"/>
+    <text class="purple" x="874" y="480">Langfuse OSS</text>
+    <text class="body" x="874" y="511">Web and worker · 127.0.0.1:17433</text>
+    <path class="option" d="M672 492H451"/>
+    <text class="small purple" x="560" y="478">Trace data</text>
+    <path class="option" d="M246 540v33"/>
+    <path class="option" d="M874 540v33"/>
+    <rect class="panel" x="44" y="576" width="404" height="62" rx="11"/>
+    <text class="body" x="246" y="613">Iceberg · Local Parquet files</text>
+    <rect class="panel" x="672" y="576" width="404" height="62" rx="11"/>
+    <text class="body" x="874" y="613">PostgreSQL · Redis · MinIO</text>
+  </g>
+</svg>
